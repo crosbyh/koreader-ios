@@ -117,6 +117,21 @@ The resulting `.app` bundle is under
 and won't install on a device (no signing) but will pass structural
 validation.
 
+## Bundled BookOrbit plugin
+
+`plugins/bookorbit.koplugin` is the KOReader plugin from
+[bookorbit/bookorbit](https://github.com/bookorbit/bookorbit) (AGPL-3.0, like
+KOReader), plus `platform/ios/bookorbit-bundled.patch`, which turns off its
+self-updater when it runs from the read-only app bundle. To update it:
+
+```sh
+platform/ios/update-bookorbit.sh v3.13.0   # a BookOrbit release tag
+```
+
+It ships without a server address or login. A copy in the app's
+`Documents/plugins/`, such as the preconfigured download from BookOrbit's web
+settings, is loaded instead of the bundled one.
+
 ## TestFlight / App Store Connect
 
 The Xcode build produces a bundle App Store Connect accepts:

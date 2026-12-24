@@ -136,6 +136,7 @@ function PluginLoader:_discover()
     end
 
     local discovered = {}
+    local discovered_idx = {} -- plugin name => index in discovered
     local lookup_path_list = { DEFAULT_PLUGIN_PATH }
     local extra_paths = G_reader_settings:readSetting("extra_plugin_paths")
     if extra_paths then
@@ -176,13 +177,17 @@ function PluginLoader:_discover()
                     disabled = true
                 end
 
-                table.insert(discovered, {
+                -- A user-installed plugin replaces the bundled one of the same name
+                -- (on iOS, a BookOrbit copy in Documents/plugins), instead of both loading.
+                local idx = discovered_idx[plugin_name] or #discovered + 1
+                discovered_idx[plugin_name] = idx
+                discovered[idx] = {
                     ["main"] = mainfile,
                     ["meta"] = metafile,
                     ["path"] = plugin_root,
                     ["disabled"] = disabled,
                     ["name"] = plugin_name,
-                })
+                }
             end
         end
     end

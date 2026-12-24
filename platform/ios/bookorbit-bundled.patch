@@ -1,0 +1,36 @@
+--- bookorbit_updater.lua
++++ bookorbit_updater.lua
+@@ -230,7 +230,14 @@ local PLUGIN_VERSION
+ 
+ local UpdateCheck = {}
+ 
++-- koreader-ios: the copy inside the app bundle is read-only and is updated with
++-- the app. It has a relative path; user-installed copies have an absolute one.
++function UpdateCheck:isBundledWithApp()
++    return os.getenv("KO_IOS") == "1" and self.path ~= nil and self.path:sub(1, 1) ~= "/"
++end
++
+ function UpdateCheck:hasKnownUpdate()
++    if self:isBundledWithApp() then return false end
+     return BookOrbitUpdater.isNewer(self.settings.update_latest_version, PLUGIN_VERSION) == true
+ end
+ 
+@@ -245,6 +252,10 @@ function UpdateCheck:updateCheckMenuText()
+ end
+ 
+ function UpdateCheck:checkForUpdate()
++    if self:isBundledWithApp() then
++        Toast.show(_("This plugin is updated together with the KOReader app."))
++        return
++    end
+     if self.requestUpdateCheck then
+         self:requestUpdateCheck(true, "manual")
+         return
+@@ -261,6 +272,7 @@ function UpdateCheck:checkForUpdate()
+ end
+ 
+ function UpdateCheck:maybeCheckForUpdate(interactive)
++    if self:isBundledWithApp() then return end
+     if not self:isLoggedIn() or self._checking_update or self._updating then return end
+     if not interactive and not NetworkMgr:isConnected() then return end
+     if BookOrbitSweep.isRunning() or BookOrbitBookSync.isRunning() then return end

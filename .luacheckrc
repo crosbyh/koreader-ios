@@ -16,6 +16,7 @@ read_globals = {
 
 exclude_files = {
     "frontend/luxl.lua",
+    "plugins/bookorbit.koplugin",
     "plugins/newsdownloader.koplugin/lib/handler.lua",
     "plugins/newsdownloader.koplugin/lib/LICENSE_LuaXML",
     "plugins/newsdownloader.koplugin/lib/xml.lua",
