@@ -220,7 +220,7 @@ function MultiInputDialog:init()
 
     self._input_widget = self.input_fields[self.focused_field_idx]
 
-    local keyboard_height = self.keyboard_visible and self._input_widget:getKeyboardDimen().h or 0
+    local keyboard_height = self:getKeyboardHeight(self._input_widget)
     self[1] = CenterContainer:new{
         dimen = Geom:new{
             w = Screen:getWidth(),

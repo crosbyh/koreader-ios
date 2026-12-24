@@ -95,6 +95,8 @@ local Device = {
     -- Start and stop text input mode (e.g. open soft keyboard, etc)
     startTextInput = function() end,
     stopTextInput = function() end,
+    -- height of an OS keyboard drawn on top of our canvas (iOS)
+    getSystemKeyboardHeight = function() return 0 end,
 
     -- use these only as a last resort. We should abstract the functionality
     -- and have device dependent implementations in the corresponding

@@ -304,6 +304,10 @@ function Device:init()
         )
     end
 
+    if os.getenv("KO_IOS") == "1" then
+        require("device/sdl/ios_keyboard"):install(self)
+    end
+
     Generic.init(self)
 end
 

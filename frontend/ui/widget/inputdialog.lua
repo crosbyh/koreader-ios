@@ -305,7 +305,7 @@ function InputDialog:init()
         local text_height = input_widget:getTextHeight()
         local line_height = input_widget:getLineHeight()
         local input_pad_height = input_widget:getSize().h - text_height
-        local keyboard_height = self.keyboard_visible and input_widget:getKeyboardDimen().h or 0
+        local keyboard_height = self:getKeyboardHeight(input_widget)
         input_widget:onCloseKeyboard() -- we don't want multiple VKs, as the show/hide tracking assumes there's only one
         input_widget:onCloseWidget() -- free() textboxwidget and keyboard
         -- Find out available height
@@ -322,6 +322,7 @@ function InputDialog:init()
                 available_height = available_height - widget:getSize().h
             end
         end
+        available_height = math.max(available_height, line_height) -- always keep one line
         if self.fullscreen or self.use_available_height or text_height > available_height then
             -- Don't leave unusable space in the text widget, as the user could think
             -- it's an empty line: move that space in pads after and below (for centering)
@@ -462,7 +463,7 @@ function InputDialog:init()
         }
         frame = self.movable
     end
-    local keyboard_height = self.keyboard_visible and self._input_widget:getKeyboardDimen().h or 0
+    local keyboard_height = self:getKeyboardHeight(self._input_widget)
     self[1] = CenterContainer:new{
         dimen = Geom:new{
             w = self.screen_width,
@@ -495,6 +496,14 @@ function InputDialog:init()
     if self.fullscreen and not self.keyboard_visible then
         self:lockKeyboard(true)
     end
+end
+
+-- Height at the bottom of the screen taken by our own or the system's keyboard
+function InputDialog:getKeyboardHeight(input_widget)
+    -- Remembered so that we get laid out again when it changes (see device/sdl/ios_keyboard)
+    self.system_keyboard_height = Device:getSystemKeyboardHeight()
+    local height = self.keyboard_visible and input_widget:getKeyboardDimen().h or 0
+    return math.max(height, self.system_keyboard_height)
 end
 
 function InputDialog:reinit()
@@ -559,7 +568,9 @@ function InputDialog:onTap(arg, ges)
     if self.deny_keyboard_hiding then
         return
     end
-    if self:isKeyboardVisible() then
+    if Device:getSystemKeyboardHeight() > 0 then
+        Device:stopTextInput()
+    elseif self:isKeyboardVisible() then
         -- NOTE: While VirtualKey will attempt to cover the gap between keys in its hitbox (i.e., the grey border),
         --       a tap *may* still fall outside of the ges_events range of a VirtualKey (e.g., on the very edges of the board's frame).
         --       In which case, since we're flagged is_always_active, it goes to us,
@@ -944,9 +955,18 @@ function InputDialog:_addScrollButtons(nav_bar)
         -- Also add Keyboard hide/show button if we can
         if self.fullscreen and not self.readonly then
             table.insert(row, {
-                text = self.keyboard_visible and "↓⌨" or "↑⌨",
+                text = (self.keyboard_visible or Device:getSystemKeyboardHeight() > 0) and "↓⌨" or "↑⌨",
                 id = "keyboard",
                 callback = function()
+                    if os.getenv("KO_IOS") == "1" and G_reader_settings:nilOrFalse("virtual_keyboard_enabled") then
+                        -- Toggle the system keyboard, we'll be laid out again once it has moved
+                        if Device:getSystemKeyboardHeight() > 0 then
+                            Device:stopTextInput()
+                        else
+                            Device:startTextInput()
+                        end
+                        return
+                    end
                     self:toggleKeyboard()
                     Device:startTextInput()
                 end,

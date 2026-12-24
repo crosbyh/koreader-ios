@@ -1,4 +1,4 @@
-/* Native paste support for text fields.
+/* Native paste support and keyboard control for text fields.
 
    SDL receives iOS keyboard input through a hidden SDLUITextField, which
    refuses the paste: action. That disables Cmd+V and every system paste
@@ -6,7 +6,11 @@
    patching SDL, extend that class at launch:
    - allow paste:, delivering the text as one SDL_EVENT_TEXT_INPUT, which
      KOReader's focused InputText inserts as is (line breaks included);
-   - show a bar with a Paste button above the keyboard.
+   - show a bar above the keyboard with a Paste button and a button to hide
+     the keyboard, which has no such key on iPhone.
+
+   Also tracks how much of the canvas the keyboard covers, so that dialogs can
+   stay clear of it (see frontend/device/sdl/ios_keyboard.lua).
 */
 
 #import <Foundation/Foundation.h>
@@ -14,6 +18,49 @@
 #import <objc/runtime.h>
 
 #include <SDL3/SDL.h>
+
+/* Reached from Lua through dlsym only, see ios_filepicker.m. */
+#define KO_FFI_EXPORT __attribute__((visibility("default"), used))
+
+static int g_keyboard_overlap = 0;
+
+/* Height in pixels of the part of KOReader's canvas (the window minus the safe
+ * area) that lies behind the docked keyboard, our bar included. */
+KO_FFI_EXPORT int ko_ios_get_keyboard_overlap_pixels(void) {
+    return g_keyboard_overlap;
+}
+
+static void ko_track_keyboard(void) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserverForName:UIKeyboardWillChangeFrameNotification
+                        object:nil
+                         queue:nil
+                    usingBlock:^(NSNotification *note) {
+        UIWindow *win = nil;
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+            for (UIWindow *w in ((UIWindowScene *)scene).windows) {
+                if (w.isKeyWindow) win = w;
+            }
+        }
+        if (!win) return;
+        CGRect kb = [note.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+        kb = [win convertRect:kb fromCoordinateSpace:win.screen.coordinateSpace];
+        CGFloat bottom = CGRectGetMaxY(win.bounds);
+        CGFloat covered = 0;
+        /* A floating iPad keyboard doesn't reach the bottom: ignore it. */
+        if (!CGRectIsEmpty(kb) && CGRectGetMaxY(kb) >= bottom - 1) {
+            covered = bottom - CGRectGetMinY(kb) - win.safeAreaInsets.bottom;
+        }
+        g_keyboard_overlap = (int)ceil(MAX(covered, 0) * win.screen.nativeScale);
+    }];
+    [center addObserverForName:UIKeyboardWillHideNotification
+                        object:nil
+                         queue:nil
+                    usingBlock:^(NSNotification *note) {
+        g_keyboard_overlap = 0;
+    }];
+}
 
 static void ko_paste(void) {
     char *text = SDL_GetClipboardText();
@@ -33,20 +80,23 @@ static void ko_paste(void) {
                    dispatch_get_main_queue(), ^{ SDL_free(text); });
 }
 
-@interface KOPasteTarget : NSObject
+@interface KOKeyboardBarTarget : NSObject
 @end
 
-@implementation KOPasteTarget
+@implementation KOKeyboardBarTarget
 - (void)pasteTapped:(id)sender {
     ko_paste();
 }
+- (void)hideTapped:(id)sender {
+    SDL_StopTextInput(SDL_GetKeyboardFocus());
+}
 @end
 
-static UIView *ko_paste_bar(void) {
-    static KOPasteTarget *target = nil; /* bar items don't retain targets */
+static UIView *ko_keyboard_bar(void) {
+    static KOKeyboardBarTarget *target = nil; /* bar items don't retain targets */
     static UIToolbar *bar = nil;
     if (!bar) {
-        target = [KOPasteTarget new];
+        target = [KOKeyboardBarTarget new];
         bar = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, 320, 44)];
         bar.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         UIBarButtonItem *space = [[UIBarButtonItem alloc]
@@ -58,12 +108,20 @@ static UIView *ko_paste_bar(void) {
                     style:UIBarButtonItemStylePlain
                    target:target
                    action:@selector(pasteTapped:)];
-        bar.items = @[ space, paste ];
+        UIBarButtonItem *hide = [[UIBarButtonItem alloc]
+            initWithImage:[UIImage systemImageNamed:@"keyboard.chevron.compact.down"]
+                    style:UIBarButtonItemStylePlain
+                   target:target
+                   action:@selector(hideTapped:)];
+        hide.accessibilityLabel = @"Hide keyboard";
+        bar.items = @[ paste, space, hide ];
     }
     return bar;
 }
 
-__attribute__((constructor)) static void ko_install_paste_support(void) {
+__attribute__((constructor)) static void ko_install_text_field_support(void) {
+    ko_track_keyboard();
+
     Class cls = NSClassFromString(@"SDLUITextField");
     if (!cls) {
         NSLog(@"KOReader: SDLUITextField not found, native paste is unavailable");
@@ -87,5 +145,5 @@ __attribute__((constructor)) static void ko_install_paste_support(void) {
         imp_implementationWithBlock(^(id self, id sender) { ko_paste(); }), "v@:@");
 
     class_replaceMethod(cls, @selector(inputAccessoryView),
-        imp_implementationWithBlock(^UIView *(id self) { return ko_paste_bar(); }), "@@:");
+        imp_implementationWithBlock(^UIView *(id self) { return ko_keyboard_bar(); }), "@@:");
 }
