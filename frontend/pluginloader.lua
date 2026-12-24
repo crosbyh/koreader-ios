@@ -139,6 +139,11 @@ function PluginLoader:_discover()
     local discovered_idx = {} -- plugin name => index in discovered
     local lookup_path_list = { DEFAULT_PLUGIN_PATH }
     local extra_paths = G_reader_settings:readSetting("extra_plugin_paths")
+    if os.getenv("KO_IOS") == "1" then
+        -- The data dir's absolute path changes whenever the app is updated or
+        -- reinstalled, so a saved one goes stale: always use the current one.
+        extra_paths = nil
+    end
     if extra_paths then
         if type(extra_paths) == "string" then
             extra_paths = { extra_paths }
