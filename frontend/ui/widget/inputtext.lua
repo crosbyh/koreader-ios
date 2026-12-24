@@ -245,6 +245,20 @@ end
 
 InputText.initInputEvents()
 
+-- The iOS keyboard is drawn over our own widgets and would cover the buttons of
+-- the clipboard dialogs: put it away for as long as `dialog` is shown.
+function InputText:hideSystemKeyboardDuring(dialog)
+    if os.getenv("KO_IOS") ~= "1" then return end
+    Device:stopTextInput()
+    local onCloseWidget = dialog.onCloseWidget
+    dialog.onCloseWidget = function(this)
+        onCloseWidget(this)
+        if self.focused then
+            Device:startTextInput()
+        end
+    end
+end
+
 function InputText:holdTextBox(arg, ges)
     if self.parent.onSwitchFocus then
         self.parent:onSwitchFocus(self)
@@ -353,6 +367,7 @@ function InputText:holdTextBox(arg, ges)
                 },
             },
         }
+        self:hideSystemKeyboardDuring(clipboard_dialog)
         UIManager:show(clipboard_dialog)
     end
     self._hold_handled = true
@@ -402,6 +417,7 @@ function InputText:showSelectionDialog()
             },
         },
     }
+    self:hideSystemKeyboardDuring(selection_dialog)
     UIManager:show(selection_dialog)
 end
 

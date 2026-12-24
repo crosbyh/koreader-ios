@@ -46,6 +46,8 @@ targets:
         type: file
       - path: platform/ios/ios_filepicker.m
         type: file
+      - path: platform/ios/ios_clipboard.m
+        type: file
       - path: platform/ios/Assets.xcassets
       - path: platform/ios/PrivacyInfo.xcprivacy
         buildPhase: resources
